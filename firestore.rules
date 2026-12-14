@@ -221,6 +221,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ---------- losOlivosAvance (avance privado de Los Olivos) ----------
+    match /losOlivosAvance/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ---------- todo lo demas: denegado ----------
     match /{document=**} {
       allow read, write: if false;

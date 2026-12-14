@@ -365,6 +365,7 @@ html[data-atheme="claudelight"] .stat-card,html[data-atheme="claudelight"] .pane
       <div class="nav-label">General</div>
       <div class="nav-item active" onclick="goto('dashboard')" id="nav-dashboard">&#9638; Matriz</div>
       <div class="nav-item" onclick="goto('progreso')" id="nav-progreso">&#11096; Progreso <span class="nav-badge" id="badge-pct">0%</span></div>
+      <div class="nav-item admin-only" onclick="goto('losOlivos')" id="nav-losOlivos">&#11096; Avance Los Olivos</div>
       <div class="nav-label" style="margin-top:4px;">Archivos</div>
       <div class="nav-item" onclick="goto('excelAdmin')" id="nav-excelAdmin">&#9703; Gestor Excel <span class="nav-badge" id="badge-excel">0</span></div>
       <div class="nav-item admin-only" onclick="goto('htmlAdmin')" id="nav-htmlAdmin">&#10022; Gestor HTML <span class="nav-badge" id="badge-html">0</span></div>
@@ -438,6 +439,10 @@ html[data-atheme="claudelight"] .stat-card,html[data-atheme="claudelight"] .pane
           </div>
           <div id="commentsList"><div class="empty-state">Sin comentarios a&#250;n.</div></div>
         </div>
+      </div>
+      <div class="view admin-only" id="view-losOlivos">
+        <div class="page-header"><h1>&#11096; <span>Avance Los Olivos</span></h1><p>Revisi&#243;n por pol&#237;gono &middot; actualizaci&#243;n en tiempo real</p></div>
+        <div class="progress-grid" id="losOlivosBody"><div class="empty-state">Cargando...</div></div>
       </div>
       <div class="view" id="view-excelAdmin">
         <div class="page-header"><h1>&#9703; Gestor <span>Excel</span></h1><p>Sube archivos por Distrito y Categor&#237;a</p></div>
@@ -703,7 +708,7 @@ async function afterLogin(user){
     var ud=snap.data();CU=ud.usuario||user.email;CR=ud.role||'usuario';
     document.getElementById('loginScreen').style.display='none';
     document.getElementById('appWrap').style.display='flex';
-    applyRole(CR);startListeners();regP(CR);
+    applyRole(CR);startListeners();if(CR==='admin')losOlivosIniciar();regP(CR);
     if(!window._pInt)window._pInt=setInterval(function(){regP(CR);},600000);
     logH('LOGIN','Inicio de sesion');toast('Bienvenido, '+CU,'var(--accent-green)');
     vcIdleStart();
@@ -725,7 +730,7 @@ function applyRole(r){
   var roTag=document.getElementById('tablonTagRo');if(roTag)roTag.style.display=isAdm?'none':'inline-block';
   var tabSub=document.getElementById('tablonSub');if(tabSub&&!isAdm)tabSub.textContent='Publicado por el admin';
 }
-window.doLogout=async function(){rmP();try{await signOut(auth);}catch(e){}document.getElementById('loginScreen').style.display='flex';document.getElementById('appWrap').style.display='none';document.getElementById('loginPass').value='';CU=null;CR=null;};
+window.doLogout=async function(){losOlivosDetener();rmP();try{await signOut(auth);}catch(e){}document.getElementById('loginScreen').style.display='flex';document.getElementById('appWrap').style.display='none';document.getElementById('loginPass').value='';CU=null;CR=null;};
 
 // ---- Cierre por inactividad (30 min, aviso 1 min antes) ----
 var VC_IDLE_MS=30*60*1000,VC_WARN_MS=60*1000;
@@ -1539,6 +1544,30 @@ window.sicunCargar=async function(manual){
   }).join('');
   requestAnimationFrame(function(){requestAnimationFrame(function(){body.querySelectorAll('.circle-fg').forEach(function(el){el.style.strokeDashoffset=el.getAttribute('data-offset');});body.querySelectorAll('.bar-fill').forEach(function(el){el.style.width=el.getAttribute('data-pct')+'%';});});});
 };
+/* Avance Los Olivos: solo resúmenes, lectura exclusiva para admin. */
+var LO_IDS=['261010266','261010267','261010268','261010270','261010271'],loDatos={},loUnsub=null,loTimer=null;
+function losOlivosDetener(){if(loUnsub)loUnsub();loUnsub=null;if(loTimer)clearInterval(loTimer);loTimer=null;loDatos={};var el=document.getElementById('losOlivosBody');if(el)el.innerHTML='<div class="empty-state">Cargando...</div>';}
+function losOlivosIniciar(){
+  losOlivosDetener();
+  document.getElementById('nav-losOlivos').style.display='';document.getElementById('view-losOlivos').style.display='';
+  loUnsub=onSnapshot(collection(db,'losOlivosAvance'),function(sn){loDatos={};sn.forEach(function(d){if(LO_IDS.indexOf(d.id)>=0)loDatos[d.id]=d.data();});losOlivosRender();},function(e){console.warn('losOlivosAvance',e);if(loTimer)clearInterval(loTimer);loTimer=null;document.getElementById('losOlivosBody').innerHTML='<div class="empty-state" style="color:var(--accent-red);">No se pudo cargar el avance. Revisa la conexi&#243;n y las reglas de Firestore.</div>';});
+  loTimer=setInterval(losOlivosRender,60000);
+}
+function losOlivosRender(){
+  var body=document.getElementById('losOlivosBody');if(!body||CR!=='admin')return;
+  body.innerHTML=LO_IDS.map(function(id){
+    var d=loDatos[id];if(!d)return '<div class="panel-card"><div class="panel-title">'+id+'</div><div class="empty-state">Sin datos a&#250;n</div></div>';
+    var total=Math.max(0,Number(d.total)||0),av=Math.max(0,Number(d.avanzadas)||0),pct=total?Math.min(100,Math.round(av/total*100)):0;
+    var cambio=d.ultimaVariacionAvanzadas&&typeof d.ultimaVariacionAvanzadas.toDate==='function'?d.ultimaVariacionAvanzadas.toDate():null;
+    var actualizado=d.actualizado&&typeof d.actualizado.toDate==='function'?d.actualizado.toDate():null;
+    var alerta=cambio&&Date.now()-cambio.getTime()>86400000;
+    var estado=cambio?(alerta?'&#9679; Alerta: m&#225;s de 24 h sin cambio':'&#9679; Avance reciente'):'&#9679; Sin fecha de cambio';
+    var colores=alerta?'var(--accent-red)':(cambio?'var(--accent-green)':'var(--text-dim)');
+    var equipo=Array.isArray(d.equipo)?d.equipo.map(eh).join(', '):'';
+    var estados=d.porEstado&&typeof d.porEstado==='object'?Object.keys(d.porEstado).sort().map(function(k){return '<div>'+eh(k)+': <strong>'+Math.max(0,Number(d.porEstado[k])||0)+'</strong></div>';}).join(''):'';
+    return '<div class="panel-card"><div class="panel-title">'+id+'</div><div style="color:var(--text-dim);margin-bottom:10px;">Equipo: '+(equipo||'&#8212;')+'</div><div class="progress-counts">'+av+' / '+total+' filas &middot; '+pct+'%</div><div class="bar-wrap"><div class="bar-fill" style="width:'+pct+'%;background:var(--accent-blue);"></div></div><div style="color:'+colores+';margin:10px 0;">'+estado+'</div><div style="margin:10px 0;">'+(estados||'Sin estados registrados')+'</div><div style="color:var(--text-dim);font-size:11px;">Actualizado: '+(actualizado?eh(actualizado.toLocaleString('es')):'&#8212;')+'</div></div>';
+  }).join('');
+}
 function eh(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 window.toast=function(msg,color){var d=document.createElement('div');d.className='toast-msg';d.style.borderColor=color||'var(--accent-blue)';d.textContent=msg;document.getElementById('toast').appendChild(d);setTimeout(function(){d.remove();},4000);};
 </script>

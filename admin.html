@@ -637,7 +637,7 @@ onSnapshot(collection(db,'presence'),function(sn){var cut=Date.now()-900000,c=0;
 window.addEventListener('beforeunload',rmP);
 
 onSnapshot(doc(db,'config','settings'),function(sn){if(sn.exists()){var d=sn.data();S.distritos=d.distritos||['Comas','Independencia'];S.categorias=d.categorias||['CRC','Anos','Tipo de Interior','Usos','Condicion de Titularidad'];S.recursos=Array.isArray(d.recursos)?d.recursos:[];}else{S.distritos=['Comas','Independencia'];S.categorias=['CRC','Anos','Tipo de Interior','Usos','Condicion de Titularidad'];S.recursos=[];saveCfg();}updateSelects();renderCfgLists();});
-async function saveCfg(){try{await setDoc(doc(db,'config','settings'),{distritos:S.distritos,categorias:S.categorias,recursos:S.recursos});}catch(e){}}
+async function saveCfg(){try{await setDoc(doc(db,'config','settings'),{distritos:S.distritos,categorias:S.categorias,recursos:S.recursos},{merge:true});}catch(e){toast('Error al guardar configuraci\u00F3n: '+e.message,'var(--accent-red)');}}
 
 function updateSelects(){
   var ds='<option value="">-- Distrito --</option>'+S.distritos.map(function(d){return'<option value="'+eh(d)+'">'+eh(d)+'</option>';}).join('');

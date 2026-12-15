@@ -428,6 +428,17 @@ html[data-atheme="claudelight"] .stat-card,html[data-atheme="claudelight"] .pane
         <div class="panel-card master-only" id="sicunPanel">
           <div class="panel-title" style="color:var(--accent-purple);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">&#9673; Informe SICUN <span id="sicunMeta" style="font-family:var(--font-mono);font-weight:400;font-size:10px;color:var(--text-dim);letter-spacing:0.5px;">&mdash;</span><a class="btn btn-primary" style="margin-left:auto;padding:4px 10px;font-size:11px;text-decoration:none;" href="https://validacatastral.github.io/validacatastral/sicun.html" target="_blank" rel="noopener">Vista de revisores &#8599;</a><a class="btn btn-primary" style="padding:4px 10px;font-size:11px;text-decoration:none;" href="https://validacatastral.github.io/vc-comparador/" target="_blank" rel="noopener">Comparador &#8599;</a><a class="btn btn-primary" style="padding:4px 10px;font-size:11px;text-decoration:none;" href="https://validacatastral.github.io/vc-pendientes/" target="_blank" rel="noopener">Pendientes &#8599;</a><button class="btn btn-primary" style="padding:4px 10px;font-size:11px;" onclick="sicunCargar(true)">&#8635; Actualizar</button></div>
           <div id="sicunBody"><div class="empty-state">Configura la conexi&#243;n en &#9881; Configuraci&#243;n &rarr; Informe SICUN.</div></div>
+          <details id="equiposOlivos" style="margin-top:16px;" ontoggle="if(this.open) equiposOlivosCargar()">
+            <summary style="cursor:pointer;">Equipos Los Olivos</summary>
+            <form id="equiposOlivosForm" onsubmit="equiposOlivosGuardar(event)" style="display:grid;gap:8px;margin-top:10px;">
+              <label>261010266 <input id="equipoOlivos261010266" type="text" maxlength="80" required></label>
+              <label>261010267 <input id="equipoOlivos261010267" type="text" maxlength="80" required></label>
+              <label>261010268 <input id="equipoOlivos261010268" type="text" maxlength="80" required></label>
+              <label>261010270 <input id="equipoOlivos261010270" type="text" maxlength="80" required></label>
+              <label>261010271 <input id="equipoOlivos261010271" type="text" maxlength="80" required></label>
+              <div><button id="equiposOlivosGuardar" class="btn btn-primary" type="submit" disabled>Guardar</button></div>
+            </form>
+          </details>
         </div>
         <div class="panel-card">
           <div class="panel-title">&#128172; Comentarios del p&#250;blico <span class="nav-badge" id="cmtCount">0</span></div>
@@ -1456,6 +1467,33 @@ function makeKey(tk,row,headers){var key=(tk+'__'+headers.slice(0,3).map(functio
 /* ===== Informe SICUN · conexión privada con Apps Script (solo admin) ===== */
 var SICUN={url:'',key:'',timer:null,sig:null};
 var SICUN_RE=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+var EQUIPOS_OLIVOS={'261010266':'Carlos / Erika','261010267':'Rodrigo / Nikol','261010268':'Fernanda / Marilú','261010270':'Mónica / Leandro','261010271':'Patrick / Maryuri / Linda'};
+window.equiposOlivosCargar=async function(){
+  if(CR!=='admin')return;
+  var btn=document.getElementById('equiposOlivosGuardar');btn.disabled=true;
+  try{
+    var sn=await getDoc(doc(db,'sicunAvance','equiposOlivos'));
+    var equipos=sn.exists()?(sn.data().equipos||{}):EQUIPOS_OLIVOS;
+    Object.keys(EQUIPOS_OLIVOS).forEach(function(id){document.getElementById('equipoOlivos'+id).value=equipos[id]||'';});
+    btn.disabled=false;
+  }catch(e){toast('Error al leer equipos: '+e.message,'var(--accent-red)');}
+};
+window.equiposOlivosGuardar=async function(event){
+  event.preventDefault();if(CR!=='admin')return;
+  var equipos={},ids=Object.keys(EQUIPOS_OLIVOS);
+  for(var i=0;i<ids.length;i++){
+    var input=document.getElementById('equipoOlivos'+ids[i]),valor=input.value.trim();
+    if(!valor||valor.length>80){toast('Completa cada equipo con un máximo de 80 caracteres','var(--accent-amber)');input.focus();return;}
+    equipos[ids[i]]=valor;
+  }
+  var btn=document.getElementById('equiposOlivosGuardar');btn.disabled=true;
+  try{
+    await setDoc(doc(db,'sicunAvance','equiposOlivos'),{equipos:equipos,at:serverTimestamp()});
+    ids.forEach(function(id){document.getElementById('equipoOlivos'+id).value=equipos[id];});
+    toast('Equipos Los Olivos guardados','var(--accent-green)');
+  }catch(e){toast('Error al guardar equipos: '+e.message,'var(--accent-red)');}
+  finally{btn.disabled=false;}
+};
 function sicunMsg(m,err){var el=document.getElementById('sicunCfgMsg');if(el){el.textContent=m;el.style.color=err?'var(--accent-red)':'var(--accent-green)';}}
 async function sicunLeerCfg(){
   try{

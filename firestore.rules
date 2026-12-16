@@ -192,10 +192,11 @@ service cloud.firestore {
     }
 
     // ---------- marcas_vias (visor de vias VAL_VIAS) ----------
-    // El visor entra con sesion anonima: por eso usa isSignedIn() y no isMember().
+    // Solo equipo o staff (isMember): el visor ya no usa sesion anonima; pide la
+    // clave del equipo o usa la sesion abierta del panel. Borrar: solo staff.
     match /marcas_vias/{k} {
-      allow read: if true;
-      allow create, update: if isSignedIn()
+      allow read: if isMember();
+      allow create, update: if isMember()
         && k.size() <= 320
         && request.resource.data.keys().hasOnly(['estado', 'obs', 'revisor', 'fecha', 'pol', 'crc'])
         && request.resource.data.estado in ['pendiente', 'atendido', 'falso_error']

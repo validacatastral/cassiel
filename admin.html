@@ -1569,7 +1569,7 @@ window.goto=function(id){_gotoOrig(id);if(id==='visitas')vsOpen();};
 window.copyPublicLink=function(){var url='https://validacatastral.github.io/validacatastral/';/* link publico fijo: el admin vive en otro repo */navigator.clipboard.writeText(url).then(function(){toast('Link publico copiado','var(--accent-green)');}).catch(function(){toast('Link: '+url,'var(--accent-blue)');});};
 function makeKey(tk,row,headers){var key=(tk+'__'+headers.slice(0,3).map(function(h){return String(row[h]!=null?row[h]:'');}).join('_')).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);return key||('row_'+Math.random().toString(36).slice(2));}
 /* ===== Informe SICUN · conexión privada con Apps Script (solo admin) ===== */
-var SICUN={url:'',key:'',timer:null,sig:null};
+var SICUN={url:'',key:'',timer:null,sig:null,sigDia:null};
 var SICUN_RE=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 var EQUIPOS_OLIVOS={'261010266':'Carlos / Erika','261010267':'Rodrigo / Nikol','261010268':'Fernanda / Marilú','261010270':'Mónica / Leandro','261010271':'Patrick / Maryuri / Linda'};
 window.equiposOlivosCargar=async function(){
@@ -1621,10 +1621,30 @@ async function sicunFetch(u,k){
 /* Copia para revisores: solo conteos (sin URL, clave, link al Word ni datos de predios).
    Se escribe en sicunAvance/resumen unicamente si cambio, para no gastar escrituras. */
 function sicunNum(o){o=o||{};return{filas:+o.filas||0,rev:+o.rev||0,ap:+o.ap||0,na:+o.na||0,oc:+o.oc||0};}
+/* tecnicos / actividad (solo Los Olivos): tipos y largos validados; si el resumen es antiguo y no los trae, se omiten. */
+function sicunEnt(n,max){n=Math.floor(+n);return isFinite(n)&&n>0?Math.min(n,max):0;}
+function sicunFechaISO(t){t=String(t||'');return t.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(t)&&!isNaN(Date.parse(t))?t:'';}
+function sicunTecnicos(a){
+  return a.slice(0,60).map(function(t){t=t||{};return{nombre:String(t.nombre||'').slice(0,60),hojas:sicunEnt(t.hojas,1000),filas:sicunEnt(t.filas,10000000),rev:sicunEnt(t.rev,10000000)};}).filter(function(t){return t.nombre;});
+}
+function sicunActividad(a){
+  return a.slice(0,60).map(function(t){t=t||{};return{nombre:String(t.nombre||'').slice(0,60),ultima:sicunFechaISO(t.ultima),dias7:Math.min(sicunEnt(t.dias7,7),7),activo:t.activo!==false};}).filter(function(t){return t.nombre;});
+}
 function sicunLimpio(pols){
   return(Array.isArray(pols)?pols:[]).map(function(p){
     p=p||{};
-    return{poligono:String(p.poligono||''),leido:String(p.leido||''),distrito:String(p.distrito||''),total:sicunNum(p.total),validadores:(Array.isArray(p.validadores)?p.validadores:[]).map(function(v){v=v||{};var x=sicunNum(v);x.nombre=String(v.nombre||'');x.sinCol=!!v.sinCol;return x;})};
+    var o={poligono:String(p.poligono||''),leido:String(p.leido||''),distrito:String(p.distrito||''),total:sicunNum(p.total),validadores:(Array.isArray(p.validadores)?p.validadores:[]).map(function(v){v=v||{};var x=sicunNum(v);x.nombre=String(v.nombre||'');x.sinCol=!!v.sinCol;return x;})};
+    if(Array.isArray(p.tecnicos))o.tecnicos=sicunTecnicos(p.tecnicos);
+    if(Array.isArray(p.actividad))o.actividad=sicunActividad(p.actividad);
+    return o;
+  });
+}
+/* Foto diaria (dia_*): conteos por poligono y, si hay, por tecnico {nombre,filas,rev}. No incluye la actividad. */
+function sicunDiario(limpio){
+  return limpio.map(function(p){
+    var d={poligono:p.poligono,distrito:p.distrito,filas:p.total.filas,rev:p.total.rev,ap:p.total.ap,na:p.total.na,oc:p.total.oc};
+    if(p.tecnicos)d.tecnicos=p.tecnicos.map(function(t){return{nombre:t.nombre,filas:t.filas,rev:t.rev};});
+    return d;
   });
 }
 async function sicunPublicar(generado,pols){
@@ -1632,17 +1652,18 @@ async function sicunPublicar(generado,pols){
   var meta=document.getElementById('sicunMeta');
   try{
     var limpio=sicunLimpio(pols),sig=JSON.stringify(limpio);
-    if(SICUN.sig===null){var sn=await getDoc(doc(db,'sicunAvance','resumen'));SICUN.sig=sn.exists()?JSON.stringify(sicunLimpio(sn.data().poligonos)):'';}
+    if(SICUN.sig===null){var sn=await getDoc(doc(db,'sicunAvance','resumen'));var prev=sn.exists()?sicunLimpio(sn.data().poligonos):null;SICUN.sig=prev?JSON.stringify(prev):'';SICUN.sigDia=prev?JSON.stringify(sicunDiario(prev)):'';}
     if(sig!==SICUN.sig){
       var fecha=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
       var partes={};fecha.forEach(function(p){partes[p.type]=p.value;});
       var dia=partes.year+'-'+partes.month+'-'+partes.day;
-      var diario=limpio.map(function(p){return{poligono:p.poligono,distrito:p.distrito,filas:p.total.filas,rev:p.total.rev,ap:p.total.ap,na:p.total.na,oc:p.total.oc};});
+      var diario=sicunDiario(limpio),sigDia=JSON.stringify(diario);
       var batch=writeBatch(db);
       batch.set(doc(db,'sicunAvance','resumen'),{generado:String(generado||''),poligonos:limpio,at:serverTimestamp()});
-      batch.set(doc(db,'sicunAvance','dia_'+dia),{at:serverTimestamp(),poligonos:diario});
+      // Un cambio solo de actividad actualiza el resumen, pero no reescribe la foto diaria.
+      if(sigDia!==SICUN.sigDia)batch.set(doc(db,'sicunAvance','dia_'+dia),{at:serverTimestamp(),poligonos:diario});
       await batch.commit();
-      SICUN.sig=sig;
+      SICUN.sig=sig;SICUN.sigDia=sigDia;
     }
     if(meta&&meta.textContent.indexOf('revisores')<0)meta.textContent+=' \u00b7 publicado a revisores \u2713';
   }catch(e){console.warn('sicun publicar',e);if(meta)meta.textContent+=' \u00b7 no se public\u00f3 a revisores (\u00bfreglas publicadas?)';}

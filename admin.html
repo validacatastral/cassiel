@@ -164,6 +164,11 @@ tr:hover td{background:rgba(47,159,208,0.04);}
 .login-btn{width:100%;padding:11px;background:rgba(47,159,208,0.15);border:1px solid var(--accent-blue);color:var(--accent-cyan);font-family:var(--font-head);font-size:15px;font-weight:700;letter-spacing:3px;border-radius:8px;cursor:pointer;margin-top:8px;transition:all 0.2s;text-transform:uppercase;}
 .login-btn:hover{background:rgba(47,159,208,0.3);}
 .alert-err{padding:7px 12px;border-radius:6px;font-size:11px;margin-bottom:12px;display:none;}
+.vs-filters label{font-family:var(--font-mono);font-size:10px;color:var(--text-mute);letter-spacing:1px;text-transform:uppercase;}
+#view-visitas input[type="date"]{background:var(--bg-deep);border:1px solid var(--border);color:var(--text-prime);padding:7px 10px;border-radius:6px;font-family:var(--font-mono);font-size:12px;color-scheme:dark;}
+@media(max-width:600px){.topbar{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 12px;}.topbar-right{flex-wrap:wrap;gap:8px;}}
+.vs-note{font-size:11px;color:var(--text-mute);margin:0 0 10px;line-height:1.5;}
+.vs-note.err{color:var(--accent-red);}
 .empty-state{text-align:center;padding:36px;color:var(--text-dim);font-size:12px;}
 #toast{position:fixed;bottom:20px;right:20px;z-index:9998;display:flex;flex-direction:column;gap:6px;}
 .toast-msg{background:var(--bg-panel);border:1px solid var(--accent-blue);color:var(--text-prime);padding:9px 14px;border-radius:7px;font-size:11px;font-family:var(--font-mono);box-shadow:0 0 16px rgba(0,0,0,0.4);animation:slideup 0.2s ease;max-width:280px;}
@@ -376,6 +381,7 @@ html[data-atheme="claudelight"] .stat-card,html[data-atheme="claudelight"] .pane
       <div class="nav-item admin-only" onclick="goto('configuracion')" id="nav-configuracion">&#9881; Configuraci&#243;n</div>
       <div class="nav-item admin-only" onclick="goto('usuarios')" id="nav-usuarios">&#9787; Usuarios</div>
       <div class="nav-item master-only" onclick="goto('historial')" id="nav-historial">&#9776; Historial</div>
+      <div class="nav-item master-only" onclick="goto('visitas')" id="nav-visitas">&#128065; Visitas</div>
       <div class="nav-label" style="margin-top:4px;">Links</div>
       <div class="nav-item" onclick="copyPublicLink()">&#9673; Link p&#250;blico</div>
       <div class="sidebar-bottom">ValidaCatastral &#169; 2026<br><span style="color:var(--accent-blue);">FIREBASE CLOUD</span></div>
@@ -604,13 +610,33 @@ html[data-atheme="claudelight"] .stat-card,html[data-atheme="claudelight"] .pane
           <div id="historialList"><div class="empty-state">Sin actividad.</div></div>
         </div>
       </div>
+      <div class="view master-only" id="view-visitas">
+        <div class="page-header"><h1>&#128065; <span>Visitas</span></h1><p>Qui&#233;n entra a sicun.html y olivos.html y qu&#233; secciones abre &middot; solo admin</p></div>
+        <div class="panel-card">
+          <div class="panel-title">&#128065; Resumen por persona <span class="nav-badge" id="vsCount">0</span></div>
+          <div class="filters-row vs-filters">
+            <select id="vsPersona" onchange="vsRender()" aria-label="Persona"><option value="">Todas las personas</option></select>
+            <select id="vsPag" onchange="vsRender()" aria-label="P&#225;gina"><option value="">Todas las p&#225;ginas</option><option value="avance">Avance (sicun)</option><option value="olivos">Olivos</option></select>
+            <label for="vsDesde">Desde</label><input type="date" id="vsDesde">
+            <label for="vsHasta">Hasta</label><input type="date" id="vsHasta">
+            <button class="btn btn-primary" onclick="vsLoad()">&#8635; Actualizar</button>
+            <button class="btn btn-amber" onclick="vsPurge()">&#10006; Borrar de m&#225;s de 60 d&#237;as</button>
+          </div>
+          <div class="vs-note" id="vsNote"></div>
+          <div id="vsResumen"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-title">&#9776; Detalle <span class="nav-badge" id="vsDetCount">0</span></div>
+          <div id="vsDetalle"></div>
+        </div>
+      </div>
     </main>
   </div>
 </div>
 <div id="toast"></div>
 <script type="module">
 import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import{getFirestore,collection,addDoc,deleteDoc,doc,onSnapshot,query,orderBy,setDoc,getDocs,getDoc,updateDoc,serverTimestamp,writeBatch}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import{getFirestore,collection,addDoc,deleteDoc,doc,onSnapshot,query,orderBy,setDoc,getDocs,getDoc,updateDoc,serverTimestamp,writeBatch,where,limit,Timestamp}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged,createUserWithEmailAndPassword,setPersistence,browserSessionPersistence,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import{initializeAppCheck,ReCaptchaV3Provider}from"https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check.js";
 const fCfg={apiKey:"AIzaSyBrTT-bK_UTZLSg6BVMiVviIQmAYFbGo9Q",authDomain:"dataforge-mio.firebaseapp.com",projectId:"dataforge-mio",storageBucket:"dataforge-mio.firebasestorage.app",messagingSenderId:"687282166437",appId:"1:687282166437:web:83772a6d56c52185784b4c"};
@@ -1462,6 +1488,84 @@ function renderExcelFileList(){
 window.goto=function(id){document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});document.querySelectorAll('.nav-item').forEach(function(n){n.classList.remove('active');});var v=document.getElementById('view-'+id),n=document.getElementById('nav-'+id);if(v)v.classList.add('active');if(n)n.classList.add('active');document.body.classList.remove('nav-open');};
 window.toggleNav=function(){document.body.classList.toggle('nav-open');};
 window.closeNav=function(){document.body.classList.remove('nav-open');};
+/* ===== Visitas (solo admin): quien entra a sicun.html y olivos.html. Se lee solo al abrir la seccion o con Actualizar (maximo 500). ===== */
+var VS={rows:[],loaded:false,loading:false,err:'',init:false};
+var VS_PAG={avance:'Avance',olivos:'Olivos'};
+function vsParts(d){try{var o={};new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(d).forEach(function(x){o[x.type]=x.value;});if(o.hour==='24')o.hour='00';return o;}catch(e){return null;}}
+function vsLima(d){var o=d&&vsParts(d);return o?o.day+'/'+o.month+'/'+o.year+' '+o.hour+':'+o.minute+':'+o.second:'\u2014';}
+function vsDia(d){var o=vsParts(d);return o?o.year+'-'+o.month+'-'+o.day:'';}
+function vsOpen(){
+  if(CR!=='admin')return;
+  if(!VS.init){VS.init=true;var h=new Date();document.getElementById('vsHasta').value=vsDia(h);document.getElementById('vsDesde').value=vsDia(new Date(h.getTime()-7*86400000));}
+  if(!VS.loaded&&!VS.loading)vsLoad();
+}
+window.vsLoad=async function(){
+  if(CR!=='admin'||VS.loading)return;
+  var d1=document.getElementById('vsDesde').value,d2=document.getElementById('vsHasta').value;
+  var a=d1?new Date(d1+'T00:00:00-05:00'):null,b=d2?new Date(d2+'T23:59:59.999-05:00'):null;
+  if((a&&isNaN(a.getTime()))||(b&&isNaN(b.getTime()))){VS.err='Fechas no v\u00e1lidas.';vsRender();return;}
+  VS.loading=true;VS.err='';vsRender();
+  try{
+    var cs=[collection(db,'visitas')];
+    if(a)cs.push(where('at','>=',Timestamp.fromDate(a)));
+    if(b)cs.push(where('at','<=',Timestamp.fromDate(b)));
+    cs.push(orderBy('at','desc'));cs.push(limit(500));
+    var sn=await getDocs(query.apply(null,cs));
+    VS.rows=[];
+    sn.forEach(function(d){var x=d.data()||{};VS.rows.push({usuario:String(x.usuario==null?'':x.usuario),pagina:String(x.pagina==null?'':x.pagina),seccion:String(x.seccion==null?'':x.seccion),at:x.at&&x.at.toDate?x.at.toDate():null});});
+    VS.loaded=true;
+    var sel=document.getElementById('vsPersona'),cur=sel.value,names=[];
+    VS.rows.forEach(function(r){if(r.usuario&&names.indexOf(r.usuario)<0)names.push(r.usuario);});
+    names.sort(function(x,y){return x.localeCompare(y,'es');});
+    sel.innerHTML='<option value="">Todas las personas</option>'+names.map(function(n){return'<option value="'+eh(n)+'">'+eh(n)+'</option>';}).join('');
+    sel.value=names.indexOf(cur)>=0?cur:'';
+  }catch(e){VS.err=e&&e.code==='permission-denied'?'Sin permiso: publica las reglas nuevas de Firestore (colecci\u00f3n visitas).':'No se pudieron leer las visitas: '+(e&&e.message||e);}
+  VS.loading=false;vsRender();
+};
+window.vsRender=function(){
+  var note=document.getElementById('vsNote'),res=document.getElementById('vsResumen'),det=document.getElementById('vsDetalle');
+  if(!note)return;
+  note.className='vs-note'+(VS.err?' err':'');
+  if(VS.loading){note.textContent='Cargando\u2026';return;}
+  if(VS.err){note.textContent=VS.err;res.innerHTML='';det.innerHTML='';return;}
+  if(!VS.loaded){note.textContent='';return;}
+  var per=document.getElementById('vsPersona').value,pag=document.getElementById('vsPag').value;
+  var f=VS.rows.filter(function(r){return(!per||r.usuario===per)&&(!pag||r.pagina===pag);});
+  note.textContent='Fechas en hora de Lima. Cambia las fechas y pulsa Actualizar para volver a leer.'+(VS.rows.length>=500?' Se alcanz\u00f3 el l\u00edmite de 500 visitas: acota las fechas para ver el resto.':'');
+  document.getElementById('vsDetCount').textContent=f.length;
+  if(!VS.rows.length){res.innerHTML='<div class="empty-state">A\u00fan no hay visitas registradas.</div>';det.innerHTML='<div class="empty-state">A\u00fan no hay visitas registradas.</div>';document.getElementById('vsCount').textContent='0';return;}
+  if(!f.length){res.innerHTML='<div class="empty-state">Sin visitas para estos filtros.</div>';det.innerHTML='<div class="empty-state">Sin visitas para estos filtros.</div>';document.getElementById('vsCount').textContent='0';return;}
+  var now=Date.now(),by={};
+  f.forEach(function(r){var p=by[r.usuario]||(by[r.usuario]={u:r.usuario,last:null,n7:0,pags:[],secs:[]});
+    var t=r.at?r.at.getTime():0;
+    if(r.seccion==='ingreso'){if(!p.last||t>p.last)p.last=t;if(t>=now-7*86400000)p.n7++;}
+    else if(r.seccion&&p.secs.indexOf(r.pagina+':'+r.seccion)<0)p.secs.push(r.pagina+':'+r.seccion);
+    if(r.pagina&&p.pags.indexOf(r.pagina)<0)p.pags.push(r.pagina);});
+  var list=Object.keys(by).map(function(k){return by[k];}).sort(function(x,y){return(y.last||0)-(x.last||0)||x.u.localeCompare(y.u,'es');});
+  document.getElementById('vsCount').textContent=list.length;
+  res.innerHTML='<div class="table-wrap"><table><thead><tr><th><div class="th-btn">Persona</div></th><th><div class="th-btn">\u00daltimo ingreso</div></th><th><div class="th-btn">Ingresos 7 d\u00edas</div></th><th><div class="th-btn">P\u00e1ginas</div></th><th><div class="th-btn">Secciones vistas</div></th></tr></thead><tbody>'+
+    list.map(function(p){return'<tr><td>'+eh(p.u)+'</td><td>'+(p.last?eh(vsLima(new Date(p.last))):'\u2014')+'</td><td>'+p.n7+'</td><td>'+eh(p.pags.map(function(x){return VS_PAG[x]||x;}).join(', ')||'\u2014')+'</td><td style="white-space:normal;max-width:360px;">'+eh(p.secs.sort().join(', ')||'\u2014')+'</td></tr>';}).join('')+'</tbody></table></div>';
+  det.innerHTML='<div class="table-wrap"><table><thead><tr><th><div class="th-btn">Fecha y hora (Lima)</div></th><th><div class="th-btn">Usuario</div></th><th><div class="th-btn">P\u00e1gina</div></th><th><div class="th-btn">Secci\u00f3n</div></th></tr></thead><tbody>'+
+    f.map(function(r){return'<tr><td>'+eh(r.at?vsLima(r.at):'\u2014')+'</td><td>'+eh(r.usuario)+'</td><td>'+eh(VS_PAG[r.pagina]||r.pagina)+'</td><td>'+eh(r.seccion)+'</td></tr>';}).join('')+'</tbody></table></div>';
+};
+window.vsPurge=async function(){
+  if(CR!=='admin')return;
+  if(!confirm('Borrar todas las visitas de m\u00e1s de 60 d\u00edas? Esta acci\u00f3n no se puede deshacer.'))return;
+  var cutoff=Timestamp.fromDate(new Date(Date.now()-60*86400000)),n=0;
+  try{
+    for(var i=0;i<40;i++){
+      var sn=await getDocs(query(collection(db,'visitas'),where('at','<',cutoff),limit(400)));
+      if(sn.empty)break;
+      var b=writeBatch(db);sn.forEach(function(d){b.delete(d.ref);});await b.commit();n+=sn.size;
+      if(sn.size<400)break;
+    }
+    toast(n+' visitas antiguas borradas','var(--accent-amber)');
+    VS.loaded=false;vsLoad();
+  }catch(e){toast(e.code==='permission-denied'?'Publica las reglas nuevas de Firestore para habilitar el borrado':'Error tras '+n+': '+e.message,'var(--accent-red)');}
+};
+var _gotoOrig=window.goto;
+window.goto=function(id){_gotoOrig(id);if(id==='visitas')vsOpen();};
+
 window.copyPublicLink=function(){var url='https://validacatastral.github.io/validacatastral/';/* link publico fijo: el admin vive en otro repo */navigator.clipboard.writeText(url).then(function(){toast('Link publico copiado','var(--accent-green)');}).catch(function(){toast('Link: '+url,'var(--accent-blue)');});};
 function makeKey(tk,row,headers){var key=(tk+'__'+headers.slice(0,3).map(function(h){return String(row[h]!=null?row[h]:'');}).join('_')).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);return key||('row_'+Math.random().toString(36).slice(2));}
 /* ===== Informe SICUN · conexión privada con Apps Script (solo admin) ===== */

@@ -121,6 +121,29 @@ service cloud.firestore {
         && strMax(d, 'ses', 12);
     }
 
+    // ---------- visitas (quien entra a sicun.html y olivos.html y que secciones abre) ----------
+    // La escribe cada visita desde la pagina (equipo o staff; los admin no se registran).
+    // Sin IP, ubicacion, navegador ni textos. Solo el admin lee y limpia; nadie edita.
+    match /visitas/{visitaId} {
+      allow create: if isMember() && validVisita();
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+    function validVisita() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'usuario', 'pagina', 'seccion', 'ses', 'at'])
+        && d.keys().hasAll(['uid', 'usuario', 'pagina', 'seccion', 'ses', 'at'])
+        && d.uid == request.auth.uid
+        && d.usuario is string
+        && d.usuario == request.auth.token.email
+        && d.pagina in ['avance', 'olivos']
+        && d.seccion is string
+        && d.seccion.matches('^[a-z0-9_]{2,30}$')
+        && d.ses is string
+        && d.ses.size() == 12
+        && d.at == request.time;
+    }
+
     // ---------- avance (totales por distrito + validador; los escribe la vista al marcar) ----------
     // Lo lee la pagina ?avance SIN ingresar, salvo que el admin la apague
     // (config/portada.avancePublico == false). Solo numeros: sin predios ni personas.
